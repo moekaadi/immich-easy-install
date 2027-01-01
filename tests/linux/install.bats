@@ -71,6 +71,18 @@ setup() {
   ! grep -q '^compose pull$' "$FAKE_DOCKER_LOG"
 }
 
+@test "reconfigure keeps the installed IMMICH_VERSION from .env" {
+  create_existing_install "KeepThisPassword123"
+  env_set_file "$HOME/immich/.env" "$HOME/immich/.env" IMMICH_VERSION "v3.9.0"
+  setup_fake_docker
+  setup_fake_busy_ss 2283
+
+  run "$REPO_ROOT/linux/install.sh" --reconfigure --non-interactive
+  [ "$status" -eq 0 ]
+  [ "$(env_get "$HOME/immich/.env" IMMICH_VERSION)" = "v3.9.0" ]
+  [[ "$output" != *"v4.0.1"* ]]
+}
+
 @test "fresh install refuses existing database data without .env" {
   setup_fake_docker_and_ss
   mkdir -p "$HOME/immich/postgres"
@@ -78,6 +90,24 @@ setup() {
   run "$REPO_ROOT/linux/install.sh" --dry-run --non-interactive
   [ "$status" -ne 0 ]
   [[ "$output" == *"existing database"* ]]
+  [ ! -e "$HOME/immich/.env" ]
+}
+
+@test "fresh install refuses an unreadable existing database directory" {
+  setup_fake_docker_and_ss
+  if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+    skip "permission check is bypassed when running as root"
+  fi
+  mkdir -p "$HOME/immich/postgres"
+  echo data > "$HOME/immich/postgres/PG_VERSION"
+  chmod 000 "$HOME/immich/postgres"
+
+  run "$REPO_ROOT/linux/install.sh" --dry-run --non-interactive
+  rc=$status
+  chmod 700 "$HOME/immich/postgres"
+
+  [ "$rc" -ne 0 ]
+  [[ "$output" == *"cannot inspect"* ]]
   [ ! -e "$HOME/immich/.env" ]
 }
 

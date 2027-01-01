@@ -169,6 +169,19 @@ Describe 'Windows path handling' {
         Test-PathsOverlap '/tmp/a' '/tmp/ab' | Should -BeFalse
     }
 
+    It 'round-trips UNC library paths through compose formatting and env values' {
+        $original = '\\nas\photos\My Photos'
+        $compose = ConvertTo-ComposePath $original
+        $compose | Should -Be $original
+
+        $envPath = Join-Path $TestDrive 'unc.env'
+        [System.IO.File]::WriteAllText($envPath, 'UPLOAD_LOCATION=' + (ConvertTo-EnvValue $compose) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        $decoded = Get-EnvValue $envPath 'UPLOAD_LOCATION'
+        Resolve-NormalizedPath -Path $decoded -BasePath 'C:\Users\Moe\immich' | Should -Be $original
+        Resolve-NormalizedPath -Path '//nas/photos/My Photos' -BasePath 'C:\Users\Moe\immich' | Should -Be $original
+        Resolve-NormalizedPath -Path '//wsl$/Ubuntu/home/moe/photos' -BasePath 'C:\Users\Moe\immich' | Should -Be '\\wsl$\Ubuntu\home\moe\photos'
+    }
+
     It 'treats drives, UNC share roots, install root, and ancestors as unsafe' {
         Test-PathIsSafeTarget 'C:\' 'C:\Users\Moe\immich' | Should -BeFalse
         Test-PathIsSafeTarget 'D:\' 'C:\Users\Moe\immich' | Should -BeFalse

@@ -68,7 +68,7 @@ Give a beginner a safe, repeatable way to install Immich on Linux or Windows wit
 - Env values are quoted with single quotes when they contain unsafe characters and no single quote; otherwise double quotes with `\\`, `\"`, and `\$` escapes. Newlines and carriage returns are rejected. Files are UTF-8 without BOM and use LF line endings.
 - Before writing, the downloaded compose must contain `immich-server`, `immich-machine-learning`, `redis`, and `database`, and each must have a restart policy of `always`, `unless-stopped`, or `on-failure`.
 - Fresh installs refuse to continue if the install root has an existing non-empty database location but no `.env` (a new password would not match the existing database).
-- `--reconfigure` requires `.env`, never prompts for or changes `DB_PASSWORD`, and refuses an empty existing password.
+- `--reconfigure` requires `.env`, never prompts for or changes `DB_PASSWORD` or `IMMICH_VERSION`, and refuses an empty existing password. Changing the installed Immich version is only done by update.
 - Update downloads both assets for the pinned tag, validates the compose file, writes it atomically, refreshes only `IMMICH_VERSION` in `.env` plus the override, then runs Compose. On validation/download failure, existing files are not replaced.
 
 ### Preflight

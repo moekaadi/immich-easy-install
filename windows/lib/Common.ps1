@@ -288,9 +288,13 @@ function Resolve-NormalizedPath {
         }
     }
 
+    if ($p.StartsWith('//')) {
+        $p = '\\' + (($p -replace '^/+', '') -replace '/', '\')
+    }
+
     $base = $BasePath.Trim()
     $baseLooksWindows = ($base -match '^[A-Za-z]:') -or $base.StartsWith('\\')
-    $pathLooksWindows = ($p -match '^[A-Za-z]:') -or $p.StartsWith('\\') -or ($p.StartsWith('\') -and $baseLooksWindows)
+    $pathLooksWindows = ($p -match '^[A-Za-z]:') -or $p.StartsWith('\\')
 
     # Non-Windows hosts are supported only for local tests. Windows scripts use the Windows branches below.
     if (-not $script:RunningOnWindows -and -not $baseLooksWindows -and -not $pathLooksWindows) {
@@ -586,6 +590,9 @@ function ConvertTo-ComposePath {
         [string]$Path
     )
 
+    if ($Path.StartsWith('\\') -or $Path.StartsWith('//')) {
+        return $Path
+    }
     return ($Path -replace '\\', '/')
 }
 

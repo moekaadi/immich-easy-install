@@ -116,7 +116,7 @@ Drive-letter paths such as `C:\immich\postgres`, relative paths such as `.\postg
 
 On Windows, Immich containers use IANA timezone names, while Windows uses names such as `W. Europe Standard Time`. The installer maps Windows names with a bundled table and falls back to `Etc/UTC` if it does not recognize one. For example, several Central European countries share one Windows zone, so the mapped IANA city may not be the one you expect.
 
-Run reconfigure and enter the IANA name you want, such as `Europe/Stockholm` or `Etc/UTC`:
+Run reconfigure and enter the IANA name you want, such as `Europe/Stockholm` or `Etc/UTC` (reconfigure keeps the installed Immich version; it only changes settings):
 
 ```bash
 ./linux/install.sh --reconfigure
@@ -155,6 +155,8 @@ If you changed `DB_PASSWORD` manually and lost access, restore both the database
 ### Update or download failed
 
 If the updater cannot download or validate the official files, it leaves the existing compose and `.env` files unchanged. Check your internet connection and that `config/immich-version.conf` contains an exact `vX.Y.Z` release tag. Then run the update again. Nothing is deleted by a failed update.
+
+Reconfigure does not change the installed Immich version; use the update script when you want the version from the pinned config.
 
 ## Containers and Immich behavior
 

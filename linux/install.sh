@@ -172,22 +172,22 @@ collect_password() {
 }
 
 print_plan() {
-  local compose_url="" env_url=""
-
-  compose_url="$(release_asset_url "$VERSION" docker-compose.yml)" || return 1
-  env_url="$(release_asset_url "$VERSION" example.env)" || return 1
-
   info "Install directory: $INSTALL_DIR"
-  info "Immich version: $VERSION"
   info "Web UI: http://localhost:$WEB_PORT (published on 127.0.0.1 only)"
   info "Library path: $LIBRARY_PATH"
   info "Database path: $DB_DATA_LOCATION"
   info "Timezone: $TZ_VALUE"
-  info "Official release assets: $compose_url and $env_url"
   if (( RECONFIGURE )); then
+    info "Installed Immich version: ${existing_version:-<unset>} (unchanged; use update.sh to change)"
     info "Mode: reconfigure existing install; DB_PASSWORD is kept unchanged"
     info "Actions: update .env and docker-compose.override.yml, validate Compose, recreate containers"
   else
+    local compose_url="" env_url=""
+
+    compose_url="$(release_asset_url "$VERSION" docker-compose.yml)" || return 1
+    env_url="$(release_asset_url "$VERSION" example.env)" || return 1
+    info "Immich version: $VERSION"
+    info "Official release assets: $compose_url and $env_url"
     info "Mode: fresh install"
     info "Actions: download official files, write .env and docker-compose.override.yml, pull images, start containers"
   fi
@@ -225,6 +225,8 @@ apply_fresh() {
 }
 
 apply_reconfigure() {
+  local before_version="" after_version=""
+
   if [[ ! -f "$INSTALL_DIR/docker-compose.yml" ]]; then
     error "Existing install is missing docker-compose.yml: $INSTALL_DIR/docker-compose.yml"
     return 1
@@ -234,13 +236,19 @@ apply_reconfigure() {
     return 1
   fi
 
+  before_version="$(env_get "$ENV_FILE" IMMICH_VERSION 2>/dev/null || true)"
   cp "$ENV_FILE" "$STAGING_DIR/.env"
   chmod 600 "$STAGING_DIR/.env"
-  env_set_file "$STAGING_DIR/.env" "$STAGING_DIR/.env" IMMICH_VERSION "$VERSION" || return 1
   env_set_file "$STAGING_DIR/.env" "$STAGING_DIR/.env" IMMICH_WEB_PORT "$WEB_PORT" || return 1
   env_set_file "$STAGING_DIR/.env" "$STAGING_DIR/.env" UPLOAD_LOCATION "$LIBRARY_PATH" || return 1
   env_set_file "$STAGING_DIR/.env" "$STAGING_DIR/.env" DB_DATA_LOCATION "$DB_DATA_LOCATION" || return 1
   env_set_file "$STAGING_DIR/.env" "$STAGING_DIR/.env" TZ "$TZ_VALUE" || return 1
+
+  after_version="$(env_get "$STAGING_DIR/.env" IMMICH_VERSION 2>/dev/null || true)"
+  if [[ $before_version != "$after_version" ]]; then
+    error "Refusing to continue: IMMICH_VERSION would change during reconfigure. Use update.sh to change versions."
+    return 1
+  fi
 
   if [[ "$(env_get "$STAGING_DIR/.env" DB_PASSWORD)" != "$PASSWORD_VALUE" ]]; then
     error "Refusing to continue: DB_PASSWORD would change during reconfigure."
@@ -261,7 +269,7 @@ run_compose_checked() {
 main() {
   local arg=""
   local install_input="" default_port="" current_port="" default_library="" default_db=""
-  local default_tz="" existing_password="" old_library="" old_db=""
+  local default_tz="" existing_password="" existing_version="" old_library="" old_db=""
 
   for arg in "$@"; do
     if [[ $arg == "--help" || $arg == "-h" ]]; then
@@ -286,8 +294,6 @@ main() {
     die "Required basic tools (awk, sed) are missing."
   fi
 
-  VERSION="$(load_pinned_version "$REPO_ROOT/config/immich-version.conf")" || exit 1
-
   install_input="${IMMICH_INSTALL_DIR:-$HOME/immich}"
   INSTALL_DIR="$(normalize_path "$install_input" "$HOME")" || exit 1
   if [[ $INSTALL_DIR == "/" ]]; then
@@ -303,13 +309,21 @@ main() {
     if [[ -z $existing_password ]]; then
       die "Existing .env has no DB_PASSWORD. Refusing to generate a new password for an existing install."
     fi
+    existing_version="$(env_get "$ENV_FILE" IMMICH_VERSION 2>/dev/null || true)"
     PASSWORD_VALUE="$existing_password"
   else
+    VERSION="$(load_pinned_version "$REPO_ROOT/config/immich-version.conf")" || exit 1
     if [[ -e $ENV_FILE || -L $ENV_FILE ]]; then
       die "Existing install found at $INSTALL_DIR (.env exists). Use --reconfigure to change settings or update.sh to update."
     fi
-    if [[ -d "$INSTALL_DIR/postgres" ]] && [[ -n "$(ls -A "$INSTALL_DIR/postgres" 2>/dev/null || true)" ]]; then
-      die "Refusing to continue: existing database data found in $INSTALL_DIR/postgres without .env. Restore .env or choose another install folder."
+    if [[ -d "$INSTALL_DIR/postgres" ]]; then
+      local postgres_entries=""
+      if ! postgres_entries="$(ls -A "$INSTALL_DIR/postgres" 2>/dev/null)"; then
+        die "Refusing to continue: cannot inspect existing database directory $INSTALL_DIR/postgres without .env. Fix permissions or choose another install folder."
+      fi
+      if [[ -n $postgres_entries ]]; then
+        die "Refusing to continue: existing database data found in $INSTALL_DIR/postgres without .env. Restore .env or choose another install folder."
+      fi
     fi
   fi
 

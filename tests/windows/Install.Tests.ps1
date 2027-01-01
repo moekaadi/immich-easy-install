@@ -117,6 +117,22 @@ Describe 'Windows installer script' {
         $log | Should -Not -Match '(?m)^compose pull$'
     }
 
+    It 'reconfigure preserves the installed IMMICH_VERSION from .env' {
+        New-ExistingInstall -InstallDir $script:InstallDir -Password 'KeepThisPassword123'
+        $envPath = Join-Path $script:InstallDir '.env'
+        Set-EnvFileValues -TemplatePath $envPath -DestinationPath $envPath -Values ([ordered]@{ IMMICH_VERSION = 'v3.9.0' })
+
+        $result = Invoke-InstallScript -Arguments @('-Reconfigure', '-NonInteractive')
+        $result.ExitCode | Should -Be 0
+        Get-EnvValue -Path $envPath -Key 'IMMICH_VERSION' | Should -Be 'v3.9.0'
+        $result.Output | Should -Not -Match 'v4\.0\.1'
+
+        $dryRun = Invoke-InstallScript -Arguments @('-Reconfigure', '-DryRun', '-NonInteractive')
+        $dryRun.ExitCode | Should -Be 0
+        $dryRun.Output | Should -Match 'v3\.9\.0'
+        $dryRun.Output | Should -Not -Match 'v4\.0\.1'
+    }
+
     It 'reconfigure without an existing .env fails' {
         $result = Invoke-InstallScript -Arguments @('-Reconfigure', '-NonInteractive')
         $result.ExitCode | Should -Not -Be 0

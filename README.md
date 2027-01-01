@@ -128,7 +128,7 @@ To move to a newer Immich release, update the tag in that file (or pull a newer 
 | Stop and remove containers, keeping data | `./linux/uninstall.sh` | `powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1` |
 
 - **Update** downloads the official files for the pinned tag, refreshes `IMMICH_VERSION` in `.env`, pulls the matching images, and recreates the containers. It leaves `DB_PASSWORD`, media, and database data alone. If download or validation fails, the existing files are left unchanged.
-- **Reconfigure** reads the existing `.env`, offers the current values as defaults, applies the changes, and recreates the containers. It never replaces `DB_PASSWORD`. Changing a library or database path updates `.env` only; it does not move existing files. Stop the containers, move the data, then reconfigure.
+- **Reconfigure** reads the existing `.env`, offers the current values as defaults, applies port, path, and timezone changes, and recreates the containers. It never replaces `DB_PASSWORD` or `IMMICH_VERSION`; run the update script to change the installed Immich version. Changing a library or database path updates `.env` only; it does not move existing files. Stop the containers, move the data, then reconfigure.
 - **Uninstall** stops and removes the containers and the Compose network. It keeps `.env`, the library, the database, and the Docker database volume by default. Deleting data requires typing exactly `DELETE` interactively; pressing Enter, running non-interactively, or using dry-run never deletes data.
 
 ## Your data

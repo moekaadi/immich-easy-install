@@ -89,7 +89,8 @@ function Invoke-Install {
     $composeFile = Join-Path $installDir 'docker-compose.yml'
     $overrideFile = Join-Path $installDir 'docker-compose.override.yml'
 
-    $version = Get-PinnedVersion -ConfigPath (Join-Path $RepoRoot 'config/immich-version.conf')
+    $version = ''
+    $existingVersion = ''
     $existingPassword = ''
     $existingLibrary = ''
     $existingDb = ''
@@ -104,6 +105,7 @@ function Invoke-Install {
         if ([string]::IsNullOrWhiteSpace($existingPassword)) {
             throw 'Existing .env has no DB_PASSWORD. Refusing to generate a new password for an existing install.'
         }
+        $existingVersion = [string](Get-EnvValue -Path $envFile -Key 'IMMICH_VERSION')
         $existingLibrary = [string](Get-EnvValue -Path $envFile -Key 'UPLOAD_LOCATION')
         if ([string]::IsNullOrWhiteSpace($existingLibrary)) {
             throw 'Existing .env is missing UPLOAD_LOCATION.'
@@ -131,6 +133,7 @@ function Invoke-Install {
         if (Test-ExistingDatabaseVolume) {
             throw "Refusing to continue: existing database volume 'immich_postgres' found without .env. Restore .env or choose another install folder."
         }
+        $version = Get-PinnedVersion -ConfigPath (Join-Path $RepoRoot 'config/immich-version.conf')
     }
 
     Test-DockerPrerequisites
@@ -284,22 +287,32 @@ function Invoke-Install {
         Write-LowDiskWarning -Path $installDir -Label 'Docker/install drive'
     }
 
-    $composeUrl = Get-ReleaseAssetUrl -Tag $version -AssetName 'docker-compose.yml'
-    $envUrl = Get-ReleaseAssetUrl -Tag $version -AssetName 'example.env'
+    $composeUrl = ''
+    $envUrl = ''
+    if (-not $Reconfigure) {
+        $composeUrl = Get-ReleaseAssetUrl -Tag $version -AssetName 'docker-compose.yml'
+        $envUrl = Get-ReleaseAssetUrl -Tag $version -AssetName 'example.env'
+    }
 
     if ($DryRun) {
         Write-Info "Install directory: $installDir"
-        Write-Info "Immich version: $version"
+        if ($Reconfigure) {
+            $installedVersion = if ([string]::IsNullOrWhiteSpace($existingVersion)) { '<unset>' } else { $existingVersion }
+            Write-Info "Installed Immich version: $installedVersion (unchanged; use update.ps1 to change)"
+        }
+        else {
+            Write-Info "Immich version: $version"
+        }
         Write-Info "Web UI: http://localhost:$webPort (published on 127.0.0.1 only)"
         Write-Info "Library path: $libraryPath"
         Write-Info "Database: $dbValue ($($dbLocation.Kind))"
         Write-Info "Timezone: $timezoneValue"
-        Write-Info "Official release assets: $composeUrl and $envUrl"
         if ($Reconfigure) {
             Write-Info 'Mode: reconfigure existing install; DB_PASSWORD is kept unchanged'
             Write-Info 'Actions: update .env and docker-compose.override.yml, validate Compose, recreate containers'
         }
         else {
+            Write-Info "Official release assets: $composeUrl and $envUrl"
             Write-Info 'Mode: fresh install'
             Write-Info 'Actions: download official files, write .env and docker-compose.override.yml, pull images, start containers'
         }
@@ -321,13 +334,17 @@ function Invoke-Install {
         if (-not (Test-ComposeRestartPolicies -Path $composeFile)) {
             throw 'Existing docker-compose.yml failed validation: required services or restart policies are missing.'
         }
+        $beforeVersion = [string](Get-EnvValue -Path $envFile -Key 'IMMICH_VERSION')
         Set-EnvFileValues -TemplatePath $envFile -DestinationPath $stagedEnv -Values ([ordered]@{
-                IMMICH_VERSION  = $version
                 IMMICH_WEB_PORT = [string]$webPort
                 UPLOAD_LOCATION = $uploadLocation
                 DB_DATA_LOCATION = $dbValue
                 TZ              = $timezoneValue
             })
+        $afterVersion = [string](Get-EnvValue -Path $stagedEnv -Key 'IMMICH_VERSION')
+        if ($beforeVersion -cne $afterVersion) {
+            throw 'Refusing to continue: IMMICH_VERSION would change during reconfigure. Use update.ps1 to change versions.'
+        }
         if ([string](Get-EnvValue -Path $stagedEnv -Key 'DB_PASSWORD') -ne $passwordValue) {
             throw 'Refusing to continue: DB_PASSWORD would change during reconfigure.'
         }
