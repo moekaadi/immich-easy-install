@@ -1,0 +1,26 @@
+name: immich
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    volumes:
+      - ${UPLOAD_LOCATION}:/data
+    ports:
+      - '2283:2283'
+    restart: always
+
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    restart: always
+
+  redis:
+    image: docker.io/valkey/valkey:9
+    restart: always
+
+  database:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+    volumes:
+      - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
+
+volumes:
+  model-cache:

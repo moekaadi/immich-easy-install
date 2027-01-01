@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Fake ss CLI for deterministic dry-run tests: report no listeners.
+exit 0

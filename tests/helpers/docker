@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Fake docker CLI for tests. Logs arguments and simulates selected commands.
+if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
+  printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+fi
+
+case "${1:-}" in
+  --version)
+    printf 'Docker version 27.0.0, build fake\n'
+    exit 0
+    ;;
+  info)
+    if [[ "${FAKE_DOCKER_DOWN:-0}" == "1" ]]; then
+      printf 'Cannot connect to the Docker daemon\n' >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  compose)
+    shift
+    case "${1:-}" in
+      version)
+        if [[ "${2:-}" == "--short" ]]; then
+          printf '%s\n' "${FAKE_COMPOSE_VERSION:-2.29.7}"
+        else
+          printf 'Docker Compose version v%s\n' "${FAKE_COMPOSE_VERSION:-2.29.7}"
+        fi
+        exit 0
+        ;;
+      up)
+        if [[ "${FAKE_DOCKER_UP_FAIL:-0}" == "1" ]]; then
+          printf 'simulated compose up failure\n' >&2
+          exit 1
+        fi
+        exit 0
+        ;;
+      down)
+        if [[ "${FAKE_DOCKER_DOWN_FAIL:-0}" == "1" ]]; then
+          printf 'simulated compose down failure\n' >&2
+          exit 1
+        fi
+        exit 0
+        ;;
+      *)
+        exit 0
+        ;;
+    esac
+    ;;
+  volume)
+    if [[ "${2:-}" == "inspect" && "${3:-}" == "immich_postgres" ]]; then
+      if [[ "${FAKE_DOCKER_VOLUME_EXISTS:-0}" == "1" ]]; then
+        printf '[{}]\n'
+        exit 0
+      fi
+      printf 'Error: No such volume: immich_postgres\n' >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  *)
+    exit 0
+    ;;
+esac
