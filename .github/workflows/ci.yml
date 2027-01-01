@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck bats
+
+      - name: ShellCheck
+        run: shellcheck linux/install.sh linux/update.sh linux/uninstall.sh linux/lib/common.sh linux/lib/preflight.sh
+
+      - name: Bats tests
+        run: bats tests/linux
+
+      - name: Dry-run installer
+        run: |
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/bin" "$tmp/home"
+          cp tests/helpers/docker tests/helpers/ss "$tmp/bin/"
+          chmod +x "$tmp/bin/docker" "$tmp/bin/ss"
+          PATH="$tmp/bin:$PATH" HOME="$tmp/home" ./linux/install.sh --dry-run --non-interactive
+          test ! -e "$tmp/home/immich"
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PowerShell modules
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue
+          Install-Module Pester -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+
+      - name: PSScriptAnalyzer
+        shell: powershell
+        run: |
+          $results = Invoke-ScriptAnalyzer -Path ./windows -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          $results | Format-Table -AutoSize
+          if ($results) { exit 1 }
+
+      - name: Pester tests
+        shell: powershell
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests/windows'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: Diagnose Pester failures
+        if: failure()
+        shell: powershell
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests/windows'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'None'
+          $result = Invoke-Pester -Configuration $config
+          foreach ($failed in $result.Failed) {
+            $name = $failed.ExpandedName -replace "[`r`n]+", ' '
+            $message = $failed.ErrorRecord.Exception.Message -replace "[`r`n]+", ' '
+            Write-Host "::error title=Pester failure::$name :: $message"
+          }
+
+      - name: Dry-run installer
+        shell: powershell
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'immich-dry-run'
+          $bin = Join-Path $tmp 'bin'
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          Copy-Item tests\helpers\docker.cmd (Join-Path $bin 'docker.cmd')
+          $env:PATH = "$bin;$env:PATH"
+          $env:IMMICH_INSTALL_DIR = Join-Path $tmp 'immich'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install.ps1 -DryRun -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath $env:IMMICH_INSTALL_DIR) { throw 'Dry run created the install folder' }

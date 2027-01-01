@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Fake curl for tests. Copies local fixtures instead of using the network.
+out=""
+url=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o)
+      out="$2"
+      shift 2
+      ;;
+    http://* | https://*)
+      url="$1"
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+if [[ -n "${FAKE_CURL_LOG:-}" ]]; then
+  printf '%s\n' "$url" >> "$FAKE_CURL_LOG"
+fi
+
+compose_fixture="${FAKE_CURL_COMPOSE_FIXTURE:-${FAKE_FIXTURES_DIR}/docker-compose.valid.yml}"
+case "$url" in
+  */docker-compose.yml)
+    cp "$compose_fixture" "$out"
+    ;;
+  */example.env)
+    cp "${FAKE_FIXTURES_DIR}/example.env" "$out"
+    ;;
+  *)
+    printf 'fake curl: unexpected URL: %s\n' "$url" >&2
+    exit 22
+    ;;
+esac

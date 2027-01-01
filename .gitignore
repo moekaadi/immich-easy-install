@@ -1,0 +1,7 @@
+/.env
+/library/
+/postgres/
+/cache/
+/docker-compose.yml
+/docker-compose.override.yml
+/example.env
