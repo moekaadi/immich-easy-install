@@ -299,6 +299,31 @@ paths_overlap() {
   [[ $a == "$b" || $a == "$b"/* || $b == "$a"/* ]]
 }
 
+safe_remove_path() {
+  local path="${1:-}" install="${2:-}" normalized=""
+
+  if [[ -z $path || $path != /* ]]; then
+    error "Refusing to remove unsafe path: ${path:-<empty>}"
+    return 1
+  fi
+  if ! normalized="$(normalize_path "$path" "$install")"; then
+    error "Refusing to remove unsafe path: $path"
+    return 1
+  fi
+  if ! path_is_safe_target "$normalized" "$install"; then
+    error "Refusing to remove unsafe path: $path"
+    return 1
+  fi
+  if [[ ! -e $normalized && ! -L $normalized ]]; then
+    return 0
+  fi
+
+  if ! rm -rf -- "$normalized"; then
+    error "Failed to remove $normalized"
+    return 1
+  fi
+}
+
 render_compose_override() {
   local platform="${1:-}"
 

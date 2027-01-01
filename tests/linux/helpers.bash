@@ -44,6 +44,11 @@ setup_fake_curl() {
   unset FAKE_CURL_COMPOSE_FIXTURE
 }
 
+setup_fake_curl_with_compose() {
+  setup_fake_curl
+  export FAKE_CURL_COMPOSE_FIXTURE="$1"
+}
+
 setup_fake_docker_and_ss() {
   setup_fake_docker
   setup_fake_ss

@@ -174,6 +174,24 @@ EOF
   [ "$status" -ne 0 ]
 }
 
+@test "safe_remove_path refuses unsafe targets and removes safe ones" {
+  mkdir -p "$BATS_TEST_TMPDIR/install/library" "$BATS_TEST_TMPDIR/install/postgres"
+  echo data > "$BATS_TEST_TMPDIR/install/postgres/PG_VERSION"
+
+  ! safe_remove_path / "$BATS_TEST_TMPDIR/install"
+  ! safe_remove_path '' "$BATS_TEST_TMPDIR/install"
+  ! safe_remove_path "$BATS_TEST_TMPDIR/install" "$BATS_TEST_TMPDIR/install"
+  ! safe_remove_path "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR/install"
+  ! safe_remove_path 'relative/path' "$BATS_TEST_TMPDIR/install"
+
+  [ -d "$BATS_TEST_TMPDIR/install/library" ]
+  safe_remove_path "$BATS_TEST_TMPDIR/install/library" "$BATS_TEST_TMPDIR/install"
+  [ ! -e "$BATS_TEST_TMPDIR/install/library" ]
+  [ -d "$BATS_TEST_TMPDIR/install/postgres" ]
+
+  safe_remove_path "$BATS_TEST_TMPDIR/install/missing" "$BATS_TEST_TMPDIR/install"
+}
+
 @test "prompts return defaults for empty input and custom values otherwise" {
   [ "$(printf '\n' | read_prompt 'Web port' '2283' 2>/dev/null)" = "2283" ]
   [ "$(printf '2284\n' | read_prompt 'Web port' '2283' 2>/dev/null)" = "2284" ]
