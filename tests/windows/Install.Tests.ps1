@@ -15,9 +15,9 @@ BeforeAll {
     function Invoke-InstallScript {
         param([string[]]$Arguments)
 
-        $output = & $script:PowerShellExe -NoProfile -ExecutionPolicy Bypass -File $script:InstallScript @Arguments 2>&1 | Out-String
-        $code = $LASTEXITCODE
-        return [pscustomobject]@{ ExitCode = $code; Output = $output }
+        # Capture the child process directly: Windows PowerShell 5.1 promotes redirected
+        # native stderr to a terminating error when ErrorActionPreference is Stop.
+        return Invoke-PowerShellScriptProcess -PowerShellExe $script:PowerShellExe -ScriptPath $script:InstallScript -Arguments $Arguments
     }
 }
 
@@ -84,7 +84,7 @@ Describe 'Windows installer script' {
         $result.Output | Should -Not -Match 'DB_PASSWORD='
         Test-Path -LiteralPath $script:InstallDir | Should -BeFalse
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Not -Match '(?m)^compose (config|pull|up)'
     }
 
@@ -111,7 +111,7 @@ Describe 'Windows installer script' {
         Get-EnvValue -Path (Join-Path $script:InstallDir '.env') -Key 'DB_PASSWORD' | Should -Be 'KeepThisPassword123'
         Get-EnvValue -Path (Join-Path $script:InstallDir '.env') -Key 'UPLOAD_LOCATION' | Should -Match 'library$'
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Match '(?m)^compose config --quiet$'
         $log | Should -Match '(?m)^compose up -d --remove-orphans$'
         $log | Should -Not -Match '(?m)^compose pull$'

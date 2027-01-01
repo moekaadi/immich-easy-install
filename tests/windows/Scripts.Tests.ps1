@@ -24,30 +24,7 @@ BeforeAll {
             [string]$InputText = $null
         )
 
-        $argParts = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ScriptPath + '"')) + $Arguments
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $script:PowerShellExe
-        $psi.Arguments = $argParts -join ' '
-        $psi.UseShellExecute = $false
-        $psi.RedirectStandardInput = $true
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $psi.CreateNoWindow = $true
-
-        $process = New-Object System.Diagnostics.Process
-        $process.StartInfo = $psi
-        [void]$process.Start()
-        if ($null -ne $InputText) {
-            $process.StandardInput.Write($InputText)
-        }
-        $process.StandardInput.Close()
-        $stdout = $process.StandardOutput.ReadToEnd()
-        $stderr = $process.StandardError.ReadToEnd()
-        $process.WaitForExit()
-        return [pscustomobject]@{
-            ExitCode = $process.ExitCode
-            Output   = $stdout + $stderr
-        }
+        return Invoke-PowerShellScriptProcess -PowerShellExe $script:PowerShellExe -ScriptPath $ScriptPath -Arguments $Arguments -InputText $InputText
     }
 }
 
@@ -120,7 +97,7 @@ Describe 'Windows update script' {
         (Get-Item -Force -LiteralPath $envPath).LastWriteTimeUtc | Should -Be $beforeEnvTime
         (Get-Item -Force -LiteralPath $composePath).LastWriteTimeUtc | Should -Be $beforeComposeTime
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Not -Match '(?m)^compose (config|pull|up)'
     }
 
@@ -199,7 +176,7 @@ Describe 'Windows uninstall script' {
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -Arguments @('-NonInteractive')
         $result.ExitCode | Should -Be 0
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Match '(?m)^compose down --remove-orphans$'
         $log | Should -Not -Match '\-v'
         Test-Path -LiteralPath (Join-Path $script:InstallDir '.env') | Should -BeTrue
@@ -211,7 +188,7 @@ Describe 'Windows uninstall script' {
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -Arguments @('-NonInteractive') -InputText "DELETE`n"
         $result.ExitCode | Should -Be 0
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Match '(?m)^compose down --remove-orphans$'
         $log | Should -Not -Match '\-v'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
@@ -222,7 +199,7 @@ Describe 'Windows uninstall script' {
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "DELETE`n"
         $result.ExitCode | Should -Be 0
 
-        $log = Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw
+        $log = Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG
         $log | Should -Match '(?m)^compose down --remove-orphans -v$'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeFalse
         Test-Path -LiteralPath (Join-Path $script:InstallDir '.env') | Should -BeFalse
@@ -236,19 +213,19 @@ Describe 'Windows uninstall script' {
 
         $enter = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "`n"
         $enter.ExitCode | Should -Be 0
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Match '(?m)^compose down --remove-orphans$'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Match '(?m)^compose down --remove-orphans$'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
 
         [System.IO.File]::WriteAllText($env:FAKE_DOCKER_LOG, '')
         $lower = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "delete`n"
         $lower.ExitCode | Should -Be 0
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Match '(?m)^compose down --remove-orphans$'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Match '(?m)^compose down --remove-orphans$'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
 
         [System.IO.File]::WriteAllText($env:FAKE_DOCKER_LOG, '')
         $eof = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText $null
         $eof.ExitCode | Should -Be 0
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Match '(?m)^compose down --remove-orphans$'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Match '(?m)^compose down --remove-orphans$'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
     }
 
@@ -260,7 +237,7 @@ Describe 'Windows uninstall script' {
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "DELETE`n"
         $result.ExitCode | Should -Not -Be 0
         $result.Output | Should -Match 'unsafe|cannot be'
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Not -Match '^compose down'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Not -Match '^compose down'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
         Test-Path -LiteralPath $envPath | Should -BeTrue
     }
@@ -273,7 +250,7 @@ Describe 'Windows uninstall script' {
 
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "DELETE`n"
         $result.ExitCode | Should -Not -Be 0
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Not -Match '^compose down'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Not -Match '^compose down'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
         Test-Path -LiteralPath $envPath | Should -BeTrue
     }
@@ -293,7 +270,7 @@ Describe 'Windows uninstall script' {
         $env:FAKE_DOCKER_DOWN_FAIL = '1'
         $result = Invoke-ScriptProcess -ScriptPath $script:UninstallScript -InputText "DELETE`n"
         $result.ExitCode | Should -Not -Be 0
-        (Get-Content -LiteralPath $env:FAKE_DOCKER_LOG -Raw) | Should -Match '(?m)^compose down --remove-orphans -v$'
+        (Read-FakeDockerLog -Path $env:FAKE_DOCKER_LOG) | Should -Match '(?m)^compose down --remove-orphans -v$'
         Test-Path -LiteralPath (Join-Path $script:InstallDir 'library') | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $script:InstallDir '.env') | Should -BeTrue
     }

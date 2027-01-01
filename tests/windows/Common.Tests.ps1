@@ -1,8 +1,9 @@
+$isWindowsHostAtDiscovery = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     . (Join-Path $RepoRoot 'windows/lib/TimeZones.ps1')
     . (Join-Path $RepoRoot 'windows/lib/Common.ps1')
-    $windowsHost = Test-IsWindowsPlatform
 }
 
 Describe 'pinned version and release URLs' {
@@ -157,7 +158,7 @@ Describe 'Windows path handling' {
         { Resolve-NormalizedPath 'C:relative' 'C:\Users\Moe\immich' } | Should -Throw
     }
 
-    It 'normalizes POSIX paths only on non-Windows test hosts' -Skip:$windowsHost {
+    It 'normalizes POSIX paths only on non-Windows test hosts' -Skip:$isWindowsHostAtDiscovery {
         Resolve-NormalizedPath '/tmp/a/../b' '/tmp/base' | Should -Be '/tmp/b'
         Resolve-NormalizedPath 'photos' '/tmp/immich' | Should -Be '/tmp/immich/photos'
         Resolve-NormalizedPath '../../etc' '/tmp/immich' | Should -Be '/etc'
@@ -203,7 +204,7 @@ Describe 'Windows path handling' {
         ConvertTo-ComposePath 'C:\Users\Moe\My Photos' | Should -Be 'C:/Users/Moe/My Photos'
     }
 
-    It 'rejects an existing file as a directory target on Windows' -Skip:(-not $windowsHost) {
+    It 'rejects an existing file as a directory target on Windows' -Skip:(-not $isWindowsHostAtDiscovery) {
         $file = Join-Path $TestDrive 'file.txt'
         Set-Content -LiteralPath $file -Value 'x'
         { Assert-SafeDirectoryTarget $file $TestDrive 'Library path' } | Should -Throw
@@ -212,7 +213,7 @@ Describe 'Windows path handling' {
         { Assert-SafeDirectoryTarget $dir $TestDrive 'Library path' } | Should -Not -Throw
     }
 
-    It 'rejects the drive root as a directory target on Windows' -Skip:(-not $windowsHost) {
+    It 'rejects the drive root as a directory target on Windows' -Skip:(-not $isWindowsHostAtDiscovery) {
         { Assert-SafeDirectoryTarget 'C:\' 'C:\Users\Moe\immich' 'Library path' } | Should -Throw
     }
 }

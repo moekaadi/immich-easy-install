@@ -7,6 +7,59 @@ function Test-IsWindowsPlatform {
     return ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
 }
 
+function Invoke-PowerShellScriptProcess {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PowerShellExe,
+
+        [Parameter(Mandatory = $true)]
+        [string]$ScriptPath,
+
+        [string[]]$Arguments = @(),
+
+        [AllowNull()]
+        [string]$InputText = $null
+    )
+
+    $argParts = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ScriptPath + '"')) + $Arguments
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $PowerShellExe
+    $psi.Arguments = $argParts -join ' '
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $psi
+    [void]$process.Start()
+    if ($null -ne $InputText) {
+        $process.StandardInput.Write($InputText)
+    }
+    $process.StandardInput.Close()
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    return [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output   = $stdout + $stderr
+    }
+}
+
+function Read-FakeDockerLog {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not [System.IO.File]::Exists($Path)) {
+        return ''
+    }
+    # cmd.exe writes CRLF; normalize so end-of-line regex assertions behave on Windows and Linux.
+    return ([System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n")
+}
+
 function Initialize-FakeDocker {
     param(
         [Parameter(Mandatory = $true)]
