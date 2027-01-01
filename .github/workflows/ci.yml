@@ -62,6 +62,21 @@ jobs:
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
 
+      - name: Diagnose Pester failures
+        if: failure()
+        shell: powershell
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests/windows'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'None'
+          $result = Invoke-Pester -Configuration $config
+          foreach ($failed in $result.Failed) {
+            $name = $failed.ExpandedName -replace "[`r`n]+", ' '
+            $message = $failed.ErrorRecord.Exception.Message -replace "[`r`n]+", ' '
+            Write-Host "::error title=Pester failure::$name :: $message"
+          }
+
       - name: Dry-run installer
         shell: powershell
         run: |
