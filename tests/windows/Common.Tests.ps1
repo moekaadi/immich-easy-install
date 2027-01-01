@@ -157,6 +157,18 @@ Describe 'Windows path handling' {
         { Resolve-NormalizedPath 'C:relative' 'C:\Users\Moe\immich' } | Should -Throw
     }
 
+    It 'normalizes POSIX paths only on non-Windows test hosts' -Skip:$windowsHost {
+        Resolve-NormalizedPath '/tmp/a/../b' '/tmp/base' | Should -Be '/tmp/b'
+        Resolve-NormalizedPath 'photos' '/tmp/immich' | Should -Be '/tmp/immich/photos'
+        Resolve-NormalizedPath '../../etc' '/tmp/immich' | Should -Be '/etc'
+        Test-PathIsSafeTarget '/' '/tmp/immich' | Should -BeFalse
+        Test-PathIsSafeTarget '/tmp' '/tmp/immich' | Should -BeFalse
+        Test-PathIsSafeTarget '/tmp/immich' '/tmp/immich' | Should -BeFalse
+        Test-PathIsSafeTarget '/tmp/immich/library' '/tmp/immich' | Should -BeTrue
+        Test-PathsOverlap '/tmp/a' '/tmp/a/b' | Should -BeTrue
+        Test-PathsOverlap '/tmp/a' '/tmp/ab' | Should -BeFalse
+    }
+
     It 'treats drives, UNC share roots, install root, and ancestors as unsafe' {
         Test-PathIsSafeTarget 'C:\' 'C:\Users\Moe\immich' | Should -BeFalse
         Test-PathIsSafeTarget 'D:\' 'C:\Users\Moe\immich' | Should -BeFalse

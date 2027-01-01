@@ -1,5 +1,7 @@
 # Shared helpers for the Windows installer scripts. This file is dot-sourced.
 
+$script:RunningOnWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+
 function Write-Info {
     [CmdletBinding()]
     param(
@@ -287,6 +289,39 @@ function Resolve-NormalizedPath {
     }
 
     $base = $BasePath.Trim()
+    $baseLooksWindows = ($base -match '^[A-Za-z]:') -or $base.StartsWith('\\')
+    $pathLooksWindows = ($p -match '^[A-Za-z]:') -or $p.StartsWith('\\') -or ($p.StartsWith('\') -and $baseLooksWindows)
+
+    # Non-Windows hosts are supported only for local tests. Windows scripts use the Windows branches below.
+    if (-not $script:RunningOnWindows -and -not $baseLooksWindows -and -not $pathLooksWindows) {
+        if ($p.StartsWith('/')) {
+            $combined = $p
+        }
+        else {
+            if ([string]::IsNullOrWhiteSpace($base)) {
+                throw 'A base directory is required to resolve a relative path.'
+            }
+            $combined = $base.TrimEnd('/') + '/' + $p
+        }
+        $posixSegments = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($segment in ($combined -split '/')) {
+            if ($segment -eq '' -or $segment -eq '.') {
+                continue
+            }
+            if ($segment -eq '..') {
+                if ($posixSegments.Count -gt 0) {
+                    $posixSegments.RemoveAt($posixSegments.Count - 1)
+                }
+                continue
+            }
+            $posixSegments.Add($segment)
+        }
+        if ($posixSegments.Count -eq 0) {
+            return '/'
+        }
+        return '/' + ($posixSegments -join '/')
+    }
+
     $isDriveAbs = $p -match '^[A-Za-z]:[\\/]'
     $isUnc = $p -match '^\\\\[^\\/]+[\\/][^\\/]+'
     if (-not $isDriveAbs -and -not $isUnc) {
@@ -396,6 +431,21 @@ function Test-PathIsSafeTarget {
         return $false
     }
 
+    if (-not $script:RunningOnWindows -and $normalizedPath.StartsWith('/')) {
+        $pTrim = if ($normalizedPath -eq '/') { '/' } else { $normalizedPath.TrimEnd('/') }
+        $iTrim = if ($normalizedInstall -eq '/') { '/' } else { $normalizedInstall.TrimEnd('/') }
+        if ($pTrim -eq '/') {
+            return $false
+        }
+        if ([string]::Equals($pTrim, $iTrim, [System.StringComparison]::Ordinal)) {
+            return $false
+        }
+        if ($iTrim.StartsWith($pTrim + '/', [System.StringComparison]::Ordinal)) {
+            return $false
+        }
+        return $true
+    }
+
     if ($normalizedPath -match '^[A-Za-z]:$') {
         return $false
     }
@@ -457,20 +507,31 @@ function Test-PathsOverlap {
     }
 
     try {
-        $a = (Resolve-NormalizedPath -Path $PathA -BasePath $PathA).TrimEnd('\')
-        $b = (Resolve-NormalizedPath -Path $PathB -BasePath $PathB).TrimEnd('\')
+        $a = Resolve-NormalizedPath -Path $PathA -BasePath $PathA
+        $b = Resolve-NormalizedPath -Path $PathB -BasePath $PathB
     }
     catch {
         return $false
     }
 
-    if ([string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ($a.StartsWith('/') -or $b.StartsWith('/')) {
+        $separator = '/'
+        $comparison = [System.StringComparison]::Ordinal
+    }
+    else {
+        $separator = '\'
+        $comparison = [System.StringComparison]::OrdinalIgnoreCase
+    }
+    $prefixA = $a.TrimEnd($separator) + $separator
+    $prefixB = $b.TrimEnd($separator) + $separator
+
+    if ([string]::Equals($a, $b, $comparison)) {
         return $true
     }
-    if ($a.StartsWith($b + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ($b.StartsWith($prefixA, $comparison)) {
         return $true
     }
-    if ($b.StartsWith($a + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ($a.StartsWith($prefixB, $comparison)) {
         return $true
     }
     return $false
