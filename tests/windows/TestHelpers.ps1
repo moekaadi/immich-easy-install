@@ -34,8 +34,7 @@ function New-ExistingInstall {
     )
 
     $library = Join-Path $InstallDir 'library'
-    $postgres = Join-Path $InstallDir 'postgres'
-    New-Item -ItemType Directory -Force -Path $InstallDir, $library, $postgres | Out-Null
+    New-Item -ItemType Directory -Force -Path $InstallDir, $library | Out-Null
     Copy-Item -LiteralPath (Join-Path $RepoRoot 'tests/fixtures/docker-compose.valid.yml') -Destination (Join-Path $InstallDir 'docker-compose.yml') -Force
 
     $envFile = Join-Path $InstallDir '.env'
