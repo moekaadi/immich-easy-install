@@ -275,6 +275,24 @@ Describe 'Windows uninstall script' {
         Test-Path -LiteralPath (Join-Path $script:InstallDir '.env') | Should -BeTrue
     }
 
+    It 'TEMP probe redirected stdin behavior' {
+        $probe = Join-Path $TestDrive 'stdin-probe.ps1'
+        [System.IO.File]::WriteAllText($probe, @'
+$result = @()
+$result += "IsInputRedirected=$([Console]::IsInputRedirected)"
+try {
+    $line = [Console]::In.ReadLine()
+    $result += "ConsoleIn=[$line]"
+}
+catch {
+    $result += "ConsoleInError=[$($_.Exception.Message)]"
+}
+$result -join ' | '
+'@)
+        $r = Invoke-PowerShellScriptProcess -PowerShellExe $script:PowerShellExe -ScriptPath $probe -InputText "DELETE`n"
+        throw "PROBE exit=$($r.ExitCode) output=[$($r.Output.Trim())]"
+    }
+
     It 'uninstall without .env fails without touching Docker' {
         New-Item -ItemType Directory -Force -Path $script:InstallDir | Out-Null
         Copy-Item -LiteralPath (Join-Path $RepoRoot 'tests/fixtures/docker-compose.valid.yml') -Destination (Join-Path $script:InstallDir 'docker-compose.yml') -Force
