@@ -35,7 +35,11 @@ function Invoke-PowerShellScriptProcess {
     $process.StartInfo = $psi
     [void]$process.Start()
     if ($null -ne $InputText) {
-        $process.StandardInput.Write($InputText)
+        # Write bytes directly: Windows PowerShell 5.1's StandardInput writer can prepend a UTF-8 BOM.
+        $encoding = New-Object System.Text.UTF8Encoding($false)
+        $bytes = $encoding.GetBytes($InputText)
+        $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $process.StandardInput.BaseStream.Flush()
     }
     $process.StandardInput.Close()
     $stdout = $process.StandardOutput.ReadToEnd()

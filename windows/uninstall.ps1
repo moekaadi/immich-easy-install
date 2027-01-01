@@ -51,12 +51,18 @@ function Read-ConfirmationAnswer {
         if ($null -eq $line) {
             return ''
         }
+        if ($line.Length -gt 0 -and $line[0] -eq [char]0xFEFF) {
+            $line = $line.Substring(1)
+        }
         return $line
     }
 
     $answer = Read-Host -Prompt $Prompt
     if ($null -eq $answer) {
         return ''
+    }
+    if ($answer.Length -gt 0 -and $answer[0] -eq [char]0xFEFF) {
+        $answer = $answer.Substring(1)
     }
     return $answer
 }
